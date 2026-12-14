@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { getAdminSession, isDatabaseConfigured } from "@/lib/auth"
 import { uploadToSupabase } from "@/lib/supabase"
 import { prisma } from "@/lib/prisma"
 
 export async function POST(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || (session.user as any)?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized - Admin access required" },
                 { status: 403 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Database is not connected yet. Connect DATABASE_URL to upload files." },
+                { status: 503 }
             )
         }
 

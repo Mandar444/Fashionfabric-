@@ -1,8 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useSession } from "next-auth/react"
-import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -11,9 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { toast } from "@/hooks/use-toast"
-import { Pencil, Trash2, Plus, ArrowLeft, Eye, Upload, X, Heading2, Image as ImageIcon } from "lucide-react"
+import { Pencil, Trash2, Plus, ArrowLeft, Eye, Upload, X, Heading2, Image as ImageIcon, Search, CalendarDays, FileText, Clock3, Loader2 } from "lucide-react"
 import Link from "next/link"
-import Image from "next/image"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 interface BlogPost {
@@ -32,11 +29,12 @@ interface BlogPost {
 }
 
 export default function BlogManagementPage() {
-  const { data: session, status } = useSession()
-  const router = useRouter()
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([])
   const [loading, setLoading] = useState(true)
   const [isEditing, setIsEditing] = useState(false)
+  const [activeView, setActiveView] = useState<"posts" | "editor">("posts")
+  const [searchTerm, setSearchTerm] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [postToDelete, setPostToDelete] = useState<string | null>(null)
@@ -56,12 +54,8 @@ export default function BlogManagementPage() {
   })
 
   useEffect(() => {
-    if (status === "unauthenticated") {
-      router.push("/admin/system-exclusive-login-gate")
-    } else if (status === "authenticated") {
-      fetchBlogPosts()
-    }
-  }, [status, router])
+    fetchBlogPosts()
+  }, [])
 
   const fetchBlogPosts = async () => {
     try {
@@ -328,6 +322,7 @@ export default function BlogManagementPage() {
   const handleEdit = (post: BlogPost) => {
     setIsEditing(true)
     setEditingPost(post)
+    setActiveView("editor")
     setFormData({
       title: post.title,
       slug: post.slug,
@@ -381,6 +376,7 @@ export default function BlogManagementPage() {
   const resetForm = () => {
     setIsEditing(false)
     setEditingPost(null)
+    setActiveView("posts")
     setFormData({
       title: "",
       slug: "",
@@ -395,42 +391,147 @@ export default function BlogManagementPage() {
     setImagePreview("")
   }
 
-  if (status === "loading" || loading) {
+  const publishedCount = blogPosts.filter((post) => post.published).length
+  const draftCount = blogPosts.length - publishedCount
+  const filteredBlogPosts = blogPosts.filter((post) => {
+    const query = searchTerm.trim().toLowerCase()
+    const matchesSearch =
+      !query ||
+      post.title.toLowerCase().includes(query) ||
+      post.excerpt.toLowerCase().includes(query) ||
+      post.category.toLowerCase().includes(query)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "published" && post.published) ||
+      (statusFilter === "drafts" && !post.published)
+
+    return matchesSearch && matchesStatus
+  })
+
+  if (loading) {
     return (
-      <div className="container mx-auto py-10">
-        <div className="flex items-center justify-center">
-          <div className="text-lg">Loading...</div>
+      <div className="flex min-h-[60vh] items-center justify-center text-neutral-500">
+        <div className="flex items-center gap-3">
+          <Loader2 className="h-5 w-5 animate-spin text-[#00712C]" />
+          <span>Loading posts...</span>
         </div>
       </div>
     )
   }
 
-  if (status === "unauthenticated") {
-    return null
-  }
-
   return (
-    <div className="container mx-auto py-4 px-4 md:py-10">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 md:mb-8">
-        <h1 className="text-2xl md:text-3xl font-bold text-neutral-800">Blog Management</h1>
-        <Button asChild variant="outline" className="w-fit">
-          <Link href="/admin" className="flex items-center gap-2">
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </Link>
-        </Button>
-      </div>
+    <div className="min-h-screen bg-neutral-50">
+      <div className="container mx-auto max-w-7xl space-y-8 px-4 py-8 lg:py-10">
+        <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-3">
+            <Button asChild variant="ghost" size="sm" className="-ml-3 w-fit gap-2 text-neutral-500 hover:text-neutral-900">
+              <Link href="/admin">
+                <ArrowLeft className="h-4 w-4" />
+                Admin dashboard
+              </Link>
+            </Button>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#00712C]">Content studio</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight text-neutral-950 sm:text-4xl">Blog posts</h1>
+              <p className="mt-2 text-sm text-neutral-500">Create, edit, and publish stories for your website.</p>
+            </div>
+          </div>
+          {activeView === "posts" ? (
+            <Button
+              onClick={() => {
+                resetForm()
+                setActiveView("editor")
+              }}
+              className="h-11 gap-2 bg-[#00712C] px-5 hover:bg-[#006326]"
+            >
+              <Plus className="h-4 w-4" />
+              New post
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" onClick={resetForm} className="h-11">
+              Cancel editing
+            </Button>
+          )}
+        </header>
+
+      {activeView === "posts" && (
+        <section className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              { label: "Total posts", value: blogPosts.length, note: "Across all categories", Icon: FileText },
+              { label: "Published", value: publishedCount, note: "Live on your website", Icon: Eye },
+              { label: "Drafts", value: draftCount, note: "Not visible to visitors", Icon: Clock3 },
+            ].map(({ label, value, note, Icon }) => (
+              <Card key={label} className="border-neutral-200 bg-white shadow-sm">
+                <CardContent className="flex items-start justify-between p-5">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-500">{label}</p>
+                    <p className="mt-2 text-3xl font-semibold tracking-tight text-neutral-950">{value}</p>
+                    <p className="mt-1 text-xs text-neutral-500">{note}</p>
+                  </div>
+                  <div className="rounded-xl bg-green-50 p-2.5 text-[#00712C]">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="border-neutral-200 bg-white shadow-sm">
+            <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-md">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                <Input
+                  aria-label="Search blog posts"
+                  placeholder="Search title, excerpt, or category..."
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="h-10 border-neutral-200 pl-9"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
+                <span className="text-sm text-neutral-500">
+                  {filteredBlogPosts.length} {filteredBlogPosts.length === 1 ? "post" : "posts"}
+                </span>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    <SelectItem value="published">Published</SelectItem>
+                    <SelectItem value="drafts">Drafts</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {activeView === "editor" && (
+        <>
+          <div className="flex flex-col gap-2 border-b border-neutral-200 pb-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-400">
+              {isEditing ? "Edit article" : "New article"}
+            </p>
+            <h2 className="text-2xl font-semibold tracking-tight text-neutral-900">
+              {isEditing ? formData.title || "Untitled post" : "Start with a story"}
+            </h2>
+          </div>
 
       {/* Create/Edit Form */}
-      <Card className="mb-6 md:mb-8">
+      <Card className="border-neutral-200 bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="text-xl md:text-2xl">{isEditing ? "Edit Blog Post" : "Create New Blog Post"}</CardTitle>
           <CardDescription className="text-sm">
             {isEditing ? "Update the blog post details below" : "Fill in the details to create a new blog post"}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
+        <CardContent className="p-5 sm:p-7">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.8fr)]">
+              <div className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="title">Title *</Label>
@@ -519,21 +620,23 @@ export default function BlogManagementPage() {
                 onChange={handleInputChange}
                 required
                 placeholder="Write your article content here..."
-                rows={15}
-                className="text-base leading-relaxed font-mono"
+                rows={18}
+                className="min-h-[360px] resize-y text-sm leading-7"
               />
-              <div className="text-sm text-neutral-600 space-y-1 bg-blue-50 p-3 rounded-md border border-blue-200">
-                <p className="font-semibold text-blue-900">Formatting Guide:</p>
-                <ul className="list-disc list-inside space-y-1 text-blue-800">
-                  <li><code className="bg-blue-100 px-1 rounded">## Header Text</code> - Creates a highlighted header</li>
-                  <li><code className="bg-blue-100 px-1 rounded">![Image](url)</code> - Inserts an image (auto-added when you upload)</li>
+              <div className="space-y-1 rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-500">
+                <p className="font-medium text-neutral-700">Writing tips</p>
+                <ul className="space-y-1">
+                  <li><code className="rounded bg-white px-1.5 py-0.5 text-neutral-700">## Heading</code> adds a section heading.</li>
+                  <li><code className="rounded bg-white px-1.5 py-0.5 text-neutral-700">![Image](url)</code> embeds an image in the article.</li>
                   <li>Use the buttons above to easily insert headers and images</li>
                   <li>Line breaks will be preserved automatically</li>
                 </ul>
               </div>
             </div>
+              </div>
 
-            <div className="space-y-2">
+              <aside className="space-y-5">
+            <div className="space-y-3 rounded-xl border border-neutral-200 p-4">
               <Label>Image *</Label>
               <div className="space-y-3">
                 {/* Image Preview */}
@@ -658,39 +761,63 @@ export default function BlogManagementPage() {
               />
               <Label htmlFor="published">Publish immediately</Label>
             </div>
+              </aside>
+            </div>
 
             <div className="flex flex-col sm:flex-row gap-3 md:gap-4">
-              <Button type="submit" disabled={loading} className="w-full sm:w-auto">
-                {loading ? "Saving..." : isEditing ? "Update Blog Post" : "Create Blog Post"}
+              <Button type="submit" disabled={loading || uploadingImage || uploadingContentImage} className="w-full sm:w-auto bg-[#00712C] hover:bg-[#006326]">
+                {loading ? "Saving..." : isEditing ? "Save changes" : "Create post"}
               </Button>
-              {isEditing && (
-                <Button type="button" variant="outline" onClick={resetForm} className="w-full sm:w-auto">
-                  Cancel
-                </Button>
-              )}
+              <Button type="button" variant="outline" onClick={resetForm} className="w-full sm:w-auto">
+                Cancel
+              </Button>
             </div>
           </form>
         </CardContent>
       </Card>
+        </>
+      )}
 
-      {/* Blog Posts List */}
-      <Card>
+      {activeView === "posts" && (
+      <Card className="border-neutral-200 bg-white shadow-sm">
         <CardHeader>
-          <CardTitle className="text-xl md:text-2xl">All Blog Posts</CardTitle>
-          <CardDescription className="text-sm">Manage your existing blog posts</CardDescription>
+          <CardTitle className="text-lg font-semibold">Your posts</CardTitle>
+          <CardDescription>Manage drafts and published stories.</CardDescription>
         </CardHeader>
         <CardContent>
-          {blogPosts.length === 0 ? (
-            <p className="text-center text-neutral-500 py-8">No blog posts yet. Create your first one above!</p>
+          {filteredBlogPosts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-6 py-14 text-center">
+              <FileText className="mx-auto h-9 w-9 text-neutral-300" />
+              <h3 className="mt-4 font-medium text-neutral-900">
+                {blogPosts.length === 0 ? "No posts yet" : "No matching posts"}
+              </h3>
+              <p className="mt-1 text-sm text-neutral-500">
+                {blogPosts.length === 0
+                  ? "Create your first post to start building your stories."
+                  : "Try another search or status filter."}
+              </p>
+              {blogPosts.length === 0 && (
+                <Button
+                  onClick={() => {
+                    resetForm()
+                    setActiveView("editor")
+                  }}
+                  className="mt-5 gap-2 bg-[#00712C] hover:bg-[#006326]"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create a post
+                </Button>
+              )}
+            </div>
           ) : (
-            <div className="space-y-4">
-              {blogPosts.map((post) => (
+            <div className="divide-y divide-neutral-100">
+              {filteredBlogPosts.map((post) => (
                 <div
                   key={post.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-3 md:p-4 border rounded-lg hover:bg-neutral-50 transition-colors gap-3"
+                  className="flex flex-col gap-4 py-5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-start gap-3 md:gap-4 flex-1">
-                    <div className="relative h-16 w-24 sm:h-20 sm:w-32 rounded overflow-hidden flex-shrink-0">
+                  <div className="flex min-w-0 flex-1 items-start gap-4">
+                    <div className="relative h-20 w-28 flex-shrink-0 overflow-hidden rounded-lg bg-neutral-100 sm:h-24 sm:w-36">
                       <img
                         src={post.image}
                         alt={post.title}
@@ -698,44 +825,45 @@ export default function BlogManagementPage() {
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 mb-1">
-                        <h3 className="font-semibold text-base md:text-lg truncate">{post.title}</h3>
-                        {post.published ? (
-                          <span className="text-xs bg-green-100 text-[#00712C] px-2 py-1 rounded w-fit">
-                            Published
-                          </span>
-                        ) : (
-                          <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded w-fit">
-                            Draft
-                          </span>
-                        )}
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-600">
+                          {post.category}
+                        </span>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                          post.published ? "bg-green-50 text-[#00712C]" : "bg-amber-50 text-amber-700"
+                        }`}>
+                          {post.published ? "Published" : "Draft"}
+                        </span>
                       </div>
-                      <p className="text-xs md:text-sm text-neutral-600 mb-2 line-clamp-2">{post.excerpt}</p>
-                      <div className="text-xs text-neutral-500 flex flex-col sm:flex-row sm:items-center gap-1">
-                        <span className="truncate">Slug: {post.slug}</span>
-                        <span className="hidden sm:inline mx-2">•</span>
-                        <span className="whitespace-nowrap">Created: {new Date(post.createdAt).toLocaleDateString()}</span>
+                      <h3 className="truncate text-base font-semibold text-neutral-900">{post.title}</h3>
+                      <p className="mt-1 line-clamp-2 text-sm text-neutral-500">{post.excerpt}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-400">
+                        <span className="truncate">/{post.slug}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          {new Date(post.publishedAt || post.createdAt).toLocaleDateString()}
+                        </span>
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-2 justify-end sm:justify-start">
+                  <div className="flex shrink-0 gap-2">
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => window.open(`/blog/${post.slug}`, "_blank")}
-                      className="flex-1 sm:flex-none"
+                      aria-label={`Preview ${post.title}`}
+                      className="h-9 w-9 p-0"
                     >
                       <Eye className="h-4 w-4" />
-                      <span className="ml-1 sm:hidden">View</span>
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => handleEdit(post)}
-                      className="flex-1 sm:flex-none"
+                      aria-label={`Edit ${post.title}`}
+                      className="h-9 w-9 p-0"
                     >
                       <Pencil className="h-4 w-4" />
-                      <span className="ml-1 sm:hidden">Edit</span>
                     </Button>
                     <Button
                       size="sm"
@@ -744,10 +872,10 @@ export default function BlogManagementPage() {
                         setPostToDelete(post.id)
                         setDeleteDialogOpen(true)
                       }}
-                      className="flex-1 sm:flex-none"
+                      aria-label={`Delete ${post.title}`}
+                      className="h-9 w-9 p-0"
                     >
                       <Trash2 className="h-4 w-4" />
-                      <span className="ml-1 sm:hidden">Delete</span>
                     </Button>
                   </div>
                 </div>
@@ -756,6 +884,7 @@ export default function BlogManagementPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -774,6 +903,7 @@ export default function BlogManagementPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </div>
     </div>
   )
 }

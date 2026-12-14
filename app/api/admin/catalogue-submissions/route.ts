@@ -1,8 +1,26 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { getAdminSession, isAdminBypassEnabled, isDatabaseConfigured, isDatabaseError } from "@/lib/auth"
 
 export async function GET(request: NextRequest) {
     try {
+        const session = await getAdminSession()
+        if (!session) {
+            return NextResponse.json(
+                { error: "Unauthorized" },
+                { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                submissions: [],
+                count: 0,
+            })
+        }
+
         // Try to get from CatalogueSubmission table first
         try {
             // @ts-ignore - CatalogueSubmission model exists in schema but Prisma client needs regeneration
@@ -80,6 +98,14 @@ export async function GET(request: NextRequest) {
         }
     } catch (error) {
         console.error("Error fetching catalogue submissions:", error)
+        if (isAdminBypassEnabled() && isDatabaseError(error)) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                submissions: [],
+                count: 0,
+            })
+        }
         return NextResponse.json(
             { error: "Failed to fetch catalogue submissions" },
             { status: 500 }
@@ -90,6 +116,23 @@ export async function GET(request: NextRequest) {
 // Export individual submissions with filtering
 export async function POST(request: NextRequest) {
     try {
+        const session = await getAdminSession()
+        if (!session) {
+            return NextResponse.json(
+                { error: "Unauthorized" },
+                { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                submissions: [],
+                count: 0,
+            })
+        }
+
         const body = await request.json()
         const { startDate, endDate, email, phoneNumber } = body
 

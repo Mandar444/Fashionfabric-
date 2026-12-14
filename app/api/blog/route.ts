@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { getAdminSession, isAdminBypassEnabled, isDatabaseConfigured, isDatabaseError } from "@/lib/auth"
+import { DUMMY_BLOG_POSTS } from "@/lib/dummy-data"
 
 // GET - Fetch all blog posts (public) or all blog posts including unpublished (admin)
 export async function GET(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
-        const isAdmin = session?.user?.role === "admin"
+        const session = await getAdminSession()
+        const isAdmin = Boolean(session)
         const { searchParams } = new URL(request.url)
         const includeUnpublished = searchParams.get("includeUnpublished") === "true"
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json(DUMMY_BLOG_POSTS)
+        }
 
         const where = isAdmin && includeUnpublished ? {} : { published: true }
 
@@ -22,6 +26,9 @@ export async function GET(request: NextRequest) {
 
         return NextResponse.json(blogPosts)
     } catch (error) {
+        if (isAdminBypassEnabled() && isDatabaseError(error)) {
+            return NextResponse.json(DUMMY_BLOG_POSTS)
+        }
         console.error("Error fetching blog posts:", error)
         return NextResponse.json(
             { error: "Failed to fetch blog posts" },
@@ -33,12 +40,19 @@ export async function GET(request: NextRequest) {
 // POST - Create a new blog post (admin only)
 export async function POST(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || session.user?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Database is not connected yet. Connect DATABASE_URL to save blog posts." },
+                { status: 503 }
             )
         }
 
@@ -92,12 +106,19 @@ export async function POST(request: NextRequest) {
 // PUT - Update a blog post (admin only)
 export async function PUT(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || session.user?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Database is not connected yet. Connect DATABASE_URL to update blog posts." },
+                { status: 503 }
             )
         }
 
@@ -171,12 +192,19 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete a blog post (admin only)
 export async function DELETE(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || session.user?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Database is not connected yet. Connect DATABASE_URL to delete blog posts." },
+                { status: 503 }
             )
         }
 

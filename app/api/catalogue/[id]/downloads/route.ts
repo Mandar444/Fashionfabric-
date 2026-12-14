@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { getAdminSession, isAdminBypassEnabled, isDatabaseConfigured, isDatabaseError } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 
 export const dynamic = 'force-dynamic'
@@ -11,13 +10,21 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || (session.user as any)?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized - Admin access required" },
                 { status: 403 }
             )
+        }
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json({
+                offlineMode: true,
+                downloads: [],
+                count: 0,
+            })
         }
 
         const { id } = await params
@@ -43,6 +50,13 @@ export async function GET(
             count: downloadCount
         })
     } catch (error) {
+        if (isAdminBypassEnabled() && isDatabaseError(error)) {
+            return NextResponse.json({
+                offlineMode: true,
+                downloads: [],
+                count: 0,
+            })
+        }
         console.error("Error fetching downloads:", error)
         return NextResponse.json(
             { error: "Failed to fetch downloads" },

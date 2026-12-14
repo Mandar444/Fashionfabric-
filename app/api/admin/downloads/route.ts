@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { getAdminSession, isAdminBypassEnabled, isDatabaseConfigured, isDatabaseError } from "@/lib/auth"
 
 export async function GET(request: NextRequest) {
     try {
-        // In production, you should verify that the user is an admin
-        // For now, we'll just fetch the data
+        const session = await getAdminSession()
+        if (!session) {
+            return NextResponse.json(
+                { error: "Unauthorized" },
+                { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                downloads: [],
+                count: 0,
+            })
+        }
 
         const downloads = await prisma.download.findMany({
             orderBy: {
@@ -26,6 +41,14 @@ export async function GET(request: NextRequest) {
             count: downloads.length,
         })
     } catch (error) {
+        if (isAdminBypassEnabled() && isDatabaseError(error)) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                downloads: [],
+                count: 0,
+            })
+        }
         console.error("Error fetching downloads:", error)
         return NextResponse.json(
             { error: "Failed to fetch downloads" },

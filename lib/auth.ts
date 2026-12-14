@@ -1,7 +1,56 @@
-import { NextAuthOptions } from "next-auth"
+import { NextAuthOptions, Session, getServerSession } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcryptjs"
+
+const DEV_FALLBACK_SECRET = "fashion-fabric-local-dev-secret-2026"
+
+export function isAdminBypassEnabled(): boolean {
+    return process.env.NODE_ENV !== "production" && process.env.ADMIN_BYPASS_AUTH === "true"
+}
+
+export function isDatabaseConfigured(): boolean {
+    return Boolean(process.env.DATABASE_URL?.trim())
+}
+
+export function isDatabaseError(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false
+    const err = error as { name?: string; code?: string; message?: string }
+    const name = err.name || ""
+    const message = err.message || ""
+    return (
+        name.includes("PrismaClientInitializationError") ||
+        name.includes("PrismaClientKnownRequestError") ||
+        message.includes("Environment variable not found: DATABASE_URL") ||
+        message.includes("Can't reach database server") ||
+        message.includes("ECONNREFUSED")
+    )
+}
+
+export function buildDevAdminSession(email?: string): Session {
+    return {
+        user: {
+            id: "dev-admin",
+            email: email || "admin@fashionfabric.in",
+            name: "Local Dev Admin",
+            role: "admin",
+        },
+        expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    } as Session
+}
+
+export async function getAdminSession(): Promise<Session | null> {
+    const session = await getServerSession(authOptions)
+    if (session && (session.user as any)?.role === "admin") {
+        return session
+    }
+
+    if (isAdminBypassEnabled()) {
+        return buildDevAdminSession()
+    }
+
+    return null
+}
 
 export const authOptions: NextAuthOptions = {
     providers: [
@@ -12,15 +61,25 @@ export const authOptions: NextAuthOptions = {
                 password: { label: "Password", type: "password" }
             },
             async authorize(credentials) {
+                if (isAdminBypassEnabled()) {
+                    const email = credentials?.email?.trim().toLowerCase() || "admin@fashionfabric.in"
+                    return {
+                        id: "dev-admin",
+                        email,
+                        name: "Local Dev Admin",
+                        role: "admin",
+                    }
+                }
+
                 if (!credentials?.email || !credentials?.password) {
                     return null
                 }
 
                 const user = await prisma.user.findUnique({
-                    where: { email: credentials.email }
+                    where: { email: credentials.email.trim().toLowerCase() }
                 })
 
-                if (!user) {
+                if (!user || user.role !== "admin") {
                     return null
                 }
 
@@ -92,5 +151,5 @@ export const authOptions: NextAuthOptions = {
     session: {
         strategy: "jwt",
     },
-    secret: process.env.NEXTAUTH_SECRET,
+    secret: process.env.NEXTAUTH_SECRET || (process.env.NODE_ENV !== "production" ? DEV_FALLBACK_SECRET : undefined),
 }

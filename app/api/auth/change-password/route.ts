@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth/next"
-import { authOptions } from "@/lib/auth"
+import { getAdminSession, isDatabaseConfigured } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcryptjs"
 import { validatePasswordStrength } from "@/lib/password-validation"
@@ -8,12 +7,19 @@ import { validatePasswordStrength } from "@/lib/password-validation"
 export async function POST(request: NextRequest) {
     try {
         // Check if user is authenticated
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
         if (!session?.user?.email) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Password changes are disabled while running without a database. Connect DATABASE_URL first." },
+                { status: 503 }
             )
         }
 

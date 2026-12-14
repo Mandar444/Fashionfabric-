@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,22 +13,11 @@ import { CheckCircle2, XCircle, ArrowLeft } from "lucide-react"
 import Link from "next/link"
 
 export default function ChangePasswordPage() {
-  const { data: session, status } = useSession()
   const router = useRouter()
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-
-  // Redirect if not authenticated
-  if (status === "unauthenticated") {
-    router.push("/admin/system-exclusive-login-gate")
-    return null
-  }
-
-  if (status === "loading") {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>
-  }
 
   const passwordValidation = validatePasswordStrength(newPassword)
   const passwordStrength = getPasswordStrength(newPassword)

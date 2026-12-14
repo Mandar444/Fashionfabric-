@@ -1,17 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { getAdminSession, isAdminBypassEnabled, isDatabaseConfigured, isDatabaseError } from "@/lib/auth"
 
 export async function GET(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || (session.user as any)?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             )
+        }
+
+        if (!isDatabaseConfigured() && isAdminBypassEnabled()) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                enquiries: [],
+                count: 0,
+            })
         }
 
         const enquiries = await prisma.enquiry.findMany({
@@ -26,6 +34,14 @@ export async function GET(request: NextRequest) {
             count: enquiries.length,
         })
     } catch (error) {
+        if (isAdminBypassEnabled() && isDatabaseError(error)) {
+            return NextResponse.json({
+                success: true,
+                offlineMode: true,
+                enquiries: [],
+                count: 0,
+            })
+        }
         console.error("Error fetching enquiries:", error)
         return NextResponse.json(
             { error: "Failed to fetch enquiries" },
@@ -36,12 +52,19 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions)
+        const session = await getAdminSession()
 
-        if (!session || (session.user as any)?.role !== "admin") {
+        if (!session) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            )
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(
+                { error: "Database is not connected yet. Connect DATABASE_URL to delete records." },
+                { status: 503 }
             )
         }
 

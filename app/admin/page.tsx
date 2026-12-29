@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import { signOut } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -165,7 +166,13 @@ export default function AdminPage() {
               <Button
                 variant="destructive"
                 className="gap-2 bg-red-600 hover:bg-red-700"
-                onClick={() => handleNavigation("/")}
+                onClick={() => {
+                  if (offlineMode) {
+                    handleNavigation("/")
+                  } else {
+                    signOut({ callbackUrl: "/secret-gate" })
+                  }
+                }}
               >
                 <LogOut className="h-4 w-4" />
                 Logout
